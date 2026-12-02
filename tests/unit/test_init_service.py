@@ -39,7 +39,8 @@ def test_is_provider_config_usable_checks_custom_provider_fields(tmp_path, monke
     config_path.write_text('{"provider": "custom", "api_key": "k"}', encoding="utf-8")
     assert is_provider_config_usable(config_path=config_path) is False
     config_path.write_text(
-        '{"provider": "custom", "api_key": "k", "base_url": "https://example.com/v1", "model": "m"}',
+        '{"provider": "custom", "api_key": "k", '
+        '"base_url": "https://example.com/v1", "model": "m"}',
         encoding="utf-8",
     )
     assert is_provider_config_usable(config_path=config_path) is True
