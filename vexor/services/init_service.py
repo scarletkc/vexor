@@ -64,7 +64,7 @@ def is_provider_config_usable(
             loaded = json.loads(config_path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 stored = loaded
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return False
 
     try:
