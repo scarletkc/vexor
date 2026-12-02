@@ -50,6 +50,41 @@ from . import model_service, shell_service
 console = Console()
 
 
+PROVIDER_REQUIRED_COMMANDS = frozenset({"search", "index"})
+
+
+def is_provider_config_usable(
+    *,
+    config_path: Path = config_module.CONFIG_FILE,
+) -> bool:
+    """Return True when the effective provider configuration is usable."""
+    stored: dict[str, object] = {}
+    if config_path.exists():
+        try:
+            loaded = json.loads(config_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                stored = loaded
+        except (OSError, json.JSONDecodeError):
+            return False
+
+    try:
+        cfg = config_module._config_from_stored_payload(stored)
+        cfg = config_module._apply_env_overrides(cfg)
+    except Exception:
+        return False
+
+    provider = (cfg.provider or DEFAULT_PROVIDER).strip().lower()
+    if provider == "local":
+        return True
+    if provider == "custom":
+        return bool(
+            (cfg.base_url or "").strip()
+            and (cfg.model or "").strip()
+            and resolve_api_key(cfg.api_key, provider)
+        )
+    return bool(resolve_api_key(cfg.api_key, provider))
+
+
 def should_auto_run_init(
     args: Sequence[str] | None,
     *,
@@ -57,14 +92,12 @@ def should_auto_run_init(
     is_tty: bool | None = None,
 ) -> bool:
     """Return True when the init wizard should auto-run on first invocation."""
-    if config_path.exists():
-        return False
     if is_tty is None:
         is_tty = sys.stdin.isatty() and sys.stdout.isatty()
     if not is_tty:
         return False
     tokens = list(args or [])
-    if tokens and tokens[0] in {"init", "config", "mcp"}:
+    if not tokens or tokens[0] not in PROVIDER_REQUIRED_COMMANDS:
         return False
     skip_flags = {
         "-h",
@@ -74,7 +107,9 @@ def should_auto_run_init(
         "--install-completion",
         "--show-completion",
     }
-    return not any(token in skip_flags for token in tokens)
+    if any(token in skip_flags for token in tokens):
+        return False
+    return not is_provider_config_usable(config_path=config_path)
 
 
 def run_init_wizard(*, dry_run: bool = False) -> None:

@@ -3,17 +3,51 @@ from __future__ import annotations
 import pytest
 
 from vexor.services import init_service
-from vexor.services.init_service import should_auto_run_init
+from vexor.services.init_service import is_provider_config_usable, should_auto_run_init
 from vexor.text import Messages
 
 
-def test_should_auto_run_init_skips_when_config_exists(tmp_path):
+def test_should_auto_run_init_skips_when_config_is_usable(tmp_path):
     config_path = tmp_path / "config.json"
-    config_path.write_text("{}", encoding="utf-8")
-    assert should_auto_run_init([], config_path=config_path, is_tty=True) is False
+    config_path.write_text('{"provider": "openai", "api_key": "sk-test"}', encoding="utf-8")
+    assert is_provider_config_usable(config_path=config_path) is True
+    assert should_auto_run_init(["search", "query"], config_path=config_path, is_tty=True) is False
 
 
-def test_should_auto_run_init_requires_tty(tmp_path):
+def test_should_auto_run_init_runs_when_config_file_is_empty(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("VEXOR_API_KEY", raising=False)
+    monkeypatch.delenv("VEXOR_PROVIDER", raising=False)
+    config_path = tmp_path / "config.json"
+    config_path.write_text("{}\n", encoding="utf-8")
+    assert is_provider_config_usable(config_path=config_path) is False
+    assert should_auto_run_init(["search", "query"], config_path=config_path, is_tty=True) is True
+    assert should_auto_run_init(["index"], config_path=config_path, is_tty=True) is True
+
+
+def test_should_auto_run_init_skips_when_local_provider_configured(tmp_path):
+    config_path = tmp_path / "config.json"
+    config_path.write_text('{"provider": "local"}', encoding="utf-8")
+    assert is_provider_config_usable(config_path=config_path) is True
+    assert should_auto_run_init(["search", "query"], config_path=config_path, is_tty=True) is False
+
+
+def test_is_provider_config_usable_checks_custom_provider_fields(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("VEXOR_API_KEY", raising=False)
+    config_path = tmp_path / "config.json"
+    config_path.write_text('{"provider": "custom", "api_key": "k"}', encoding="utf-8")
+    assert is_provider_config_usable(config_path=config_path) is False
+    config_path.write_text(
+        '{"provider": "custom", "api_key": "k", "base_url": "https://example.com/v1", "model": "m"}',
+        encoding="utf-8",
+    )
+    assert is_provider_config_usable(config_path=config_path) is True
+
+
+def test_should_auto_run_init_requires_tty(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("VEXOR_API_KEY", raising=False)
     config_path = tmp_path / "config.json"
     assert should_auto_run_init(["search"], config_path=config_path, is_tty=False) is False
 
@@ -21,27 +55,33 @@ def test_should_auto_run_init_requires_tty(tmp_path):
 def test_should_auto_run_init_skips_help(tmp_path):
     config_path = tmp_path / "config.json"
     assert should_auto_run_init(["--help"], config_path=config_path, is_tty=True) is False
+    assert should_auto_run_init(["search", "--help"], config_path=config_path, is_tty=True) is False
 
 
-def test_should_auto_run_init_runs_when_missing_config(tmp_path):
+def test_should_auto_run_init_runs_when_missing_config(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("VEXOR_API_KEY", raising=False)
+    monkeypatch.delenv("VEXOR_PROVIDER", raising=False)
     config_path = tmp_path / "config.json"
     assert should_auto_run_init(["search"], config_path=config_path, is_tty=True) is True
-
-
-def test_should_auto_run_init_skips_mcp_command(tmp_path):
-    config_path = tmp_path / "config.json"
-    assert should_auto_run_init(["mcp"], config_path=config_path, is_tty=True) is False
 
 
 @pytest.mark.parametrize(
     "args",
     (
+        [],
+        ["init"],
+        ["mcp"],
+        ["doctor"],
+        ["update"],
+        ["skill", "list"],
+        ["cache", "show"],
         ["config"],
         ["config", "--show"],
         ["config", "--set-api-key", "secret"],
     ),
 )
-def test_should_auto_run_init_skips_config_commands(tmp_path, args):
+def test_should_auto_run_init_skips_non_provider_commands(tmp_path, args):
     config_path = tmp_path / "config.json"
     assert should_auto_run_init(args, config_path=config_path, is_tty=True) is False
 

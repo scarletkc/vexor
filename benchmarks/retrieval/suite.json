@@ -171,11 +171,11 @@
       "id": "code-init-file",
       "corpus": "code",
       "language": "en",
-      "query": "What currently makes should_auto_run_init skip onboarding when a config file exists?",
+      "query": "What makes should_auto_run_init skip onboarding when the provider configuration is already usable?",
       "evidence": [
         {
           "path": "vexor/services/init_service.py",
-          "anchor": "if config_path.exists():\n        return False"
+          "anchor": "return not is_provider_config_usable(config_path=config_path)"
         }
       ]
     },
@@ -191,7 +191,7 @@
         },
         {
           "path": "vexor/services/init_service.py",
-          "anchor": "if tokens and tokens[0] in {\"init\", \"config\", \"mcp\"}:\n        return False"
+          "anchor": "if not tokens or tokens[0] not in PROVIDER_REQUIRED_COMMANDS:\n        return False"
         }
       ]
     },
