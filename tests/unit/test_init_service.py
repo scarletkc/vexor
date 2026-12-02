@@ -1,10 +1,25 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from vexor.services import init_service
 from vexor.services.init_service import is_provider_config_usable, should_auto_run_init
 from vexor.text import Messages
+
+
+@pytest.fixture(autouse=True)
+def isolate_provider_config(monkeypatch):
+    for name in tuple(os.environ):
+        if name.startswith("VEXOR_") or name in {"OPENAI_API_KEY", "VOYAGE_API_KEY"}:
+            monkeypatch.delenv(name)
+
+
+def test_invalid_config_encoding_requires_setup(tmp_path):
+    config_path = tmp_path / "config.json"
+    config_path.write_bytes(b"\xff")
+    assert is_provider_config_usable(config_path=config_path) is False
 
 
 def test_should_auto_run_init_skips_when_config_is_usable(tmp_path):
